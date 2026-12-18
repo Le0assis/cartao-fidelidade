@@ -119,6 +119,24 @@ export default async function CartaoWeb({
         </section>
       )}
 
+      {cartao.cadastro_completo && (
+        <details className="painel">
+          <summary>
+            <strong>Usar em outro celular</strong>
+            <span className="suave pequeno" style={{ display: "block" }}>
+              Mande o link do cartão pro celular novo e abra lá.
+            </span>
+          </summary>
+          <div className="pilha">
+            <Compartilhar url={`${base}/c/${cartao.codigo}/abrir`} titulo={`Meu cartão ${loja.nome_programa}`} />
+            <p className="pequeno suave">
+              Os carimbos continuam os mesmos nos dois celulares. Se perder o link, encoste no NFC do balcão no celular novo e faça o cadastro com o mesmo
+              número: o seu cartão abre de novo.
+            </p>
+          </div>
+        </details>
+      )}
+
       <section className="painel pilha-p">
         <p className="pequeno">
           <strong>Regras:</strong> {regras}
