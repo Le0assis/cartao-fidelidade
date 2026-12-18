@@ -4,17 +4,19 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "rede": "next dev -H 0.0.0.0",
+    "tunel": "cloudflared tunnel --url http://localhost:3000",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint",
     "hash-pin": "node scripts/hash-pin.mjs"
   },
   "dependencies": {
-    "@supabase/supabase-js": "2.120.1",
+    "@electric-sql/pglite": "0.3.14",
     "google-auth-library": "11.4.1",
     "html5-qrcode": "2.3.8",
     "jsonwebtoken": "9.0.3",
     "next": "15.5.31",
+    "postgres": "3.4.7",
     "qrcode": "1.5.4",
     "react": "19.2.0",
     "react-dom": "19.2.0"

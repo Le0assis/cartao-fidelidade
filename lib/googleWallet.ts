@@ -2,7 +2,8 @@
 // Docs: https://developers.google.com/wallet/retail/loyalty-cards
 import { JWT } from "google-auth-library";
 import jwt from "jsonwebtoken";
-import { appUrl, Cartao, Loja } from "./db";
+import { appUrl, Cartao, Loja, presentesPendentes } from "./db";
+import { mostrarCodigo } from "./util";
 
 const API = "https://walletobjects.googleapis.com/walletobjects/v1";
 
@@ -44,60 +45,69 @@ export function idObjeto(cartao: Cartao) {
   return `${config()!.issuerId}.cartao_${idSeguro(cartao.codigo)}`;
 }
 
-function logoPadrao() {
-  return `${appUrl()}/logo-padrao.png`;
+function logoDaLoja(loja: Loja) {
+  return loja.logo_tipo ? `${appUrl()}/api/logo/${loja.slug}` : `${appUrl()}/logo-padrao.png`;
 }
 
 function montarClasse(loja: Loja, comLocalizacao: boolean) {
   const classe: Record<string, unknown> = {
     id: idClasse(loja),
     issuerName: loja.nome,
-    programName: `Fidelidade ${loja.nome}`,
+    programName: loja.nome_programa,
     programLogo: {
-      sourceUri: { uri: loja.logo_url || logoPadrao() },
+      sourceUri: { uri: logoDaLoja(loja) },
       contentDescription: { defaultValue: { language: "pt-BR", value: loja.nome } },
     },
     hexBackgroundColor: loja.cor_fundo,
     reviewStatus: "UNDER_REVIEW",
     countryCode: "BR",
   };
-  // Localização da loja: o Google usa pra lembrar o cliente quando ele passa perto.
-  if (comLocalizacao && loja.latitude != null && loja.longitude != null) {
+  // Localização da loja: o Google decide quando lembrar o cliente que está perto.
+  if (comLocalizacao && loja.config.proximidade.ativo && loja.latitude != null && loja.longitude != null) {
     classe.merchantLocations = [{ latitude: loja.latitude, longitude: loja.longitude }];
   }
   return classe;
 }
 
-function textoCarimbos(cartao: Cartao, loja: Loja) {
-  return `${Math.min(cartao.carimbos, loja.carimbos_para_premio)}/${loja.carimbos_para_premio}`;
-}
-
-function montarObjeto(cartao: Cartao, loja: Loja) {
-  const pronto = cartao.carimbos >= loja.carimbos_para_premio;
+async function montarObjeto(cartao: Cartao, loja: Loja) {
+  const presentes = cartao.cadastro_completo ? await presentesPendentes(cartao.id) : [];
+  const modulos: { id: string; header: string; body: string }[] = [];
+  if (!cartao.cadastro_completo) {
+    modulos.push({
+      id: "cadastro",
+      header: "Conclua seu cadastro",
+      body: "Toque em \"Ver meu cartão\" e conclua o cadastro pra começar a juntar carimbos.",
+    });
+  }
+  if (presentes.length) {
+    modulos.push({
+      id: "presentes",
+      header: presentes.length > 1 ? `${presentes.length} presentes pra retirar` : "Presente pra retirar",
+      body: presentes.map((p) => p.descricao).join(" · ") + ". Mostre este cartão no caixa.",
+    });
+  }
+  modulos.push({
+    id: "regras",
+    header: "Prêmio",
+    body: `${loja.carimbos_para_premio} carimbos = ${loja.premio}. Vale ${loja.validade_premio_dias} dias.`,
+  });
+  // Mensagem de boas-vindas que já vem dentro do cartão quando ele é salvo
+  const bv = loja.config.boasvindas;
+  const mensagens =
+    !cartao.cadastro_completo && bv.ativo ? [{ id: "boasvindas", header: bv.titulo, body: bv.texto, messageType: "TEXT" }] : undefined;
   return {
     id: idObjeto(cartao),
+    ...(mensagens ? { messages: mensagens } : {}),
     classId: idClasse(loja),
     state: "ACTIVE",
-    accountId: cartao.codigo,
-    accountName: cartao.nome,
+    accountId: mostrarCodigo(cartao.codigo),
+    accountName: cartao.nome || "Cliente",
     loyaltyPoints: {
       label: "Carimbos",
-      balance: { string: textoCarimbos(cartao, loja) },
+      balance: { string: `${cartao.carimbos}/${loja.carimbos_para_premio}` },
     },
-    barcode: {
-      type: "QR_CODE",
-      value: cartao.codigo,
-      alternateText: cartao.codigo,
-    },
-    textModulesData: [
-      {
-        id: "premio",
-        header: pronto ? "Prêmio liberado!" : "Prêmio",
-        body: pronto
-          ? `Mostre este cartão no caixa e ganhe: ${loja.premio}`
-          : `Junte ${loja.carimbos_para_premio} carimbos e ganhe: ${loja.premio}`,
-      },
-    ],
+    barcode: { type: "QR_CODE", value: cartao.codigo, alternateText: mostrarCodigo(cartao.codigo) },
+    textModulesData: modulos,
     linksModuleData: {
       uris: [{ uri: `${appUrl()}/c/${cartao.codigo}`, description: "Ver meu cartão", id: "cartao_web" }],
     },
@@ -125,11 +135,8 @@ export async function sincronizarClasse(loja: Loja) {
     await enviar(true);
   } catch (e) {
     // Se a API recusar o campo de localização, tenta de novo sem ele.
-    if (status(e) === 400 && loja.latitude != null) {
-      await enviar(false);
-    } else {
-      throw e;
-    }
+    if (status(e) === 400 && loja.latitude != null) await enviar(false);
+    else throw e;
   }
 }
 
@@ -143,7 +150,7 @@ export async function garantirClasse(loja: Loja) {
 }
 
 // Link "Salvar no Google Wallet". O objeto do cartão vai dentro do JWT assinado.
-export function linkSalvar(cartao: Cartao, loja: Loja): string {
+export async function linkSalvar(cartao: Cartao, loja: Loja): Promise<string> {
   const c = config()!;
   const token = jwt.sign(
     {
@@ -151,7 +158,7 @@ export function linkSalvar(cartao: Cartao, loja: Loja): string {
       aud: "google",
       typ: "savetowallet",
       origins: [appUrl()],
-      payload: { loyaltyObjects: [montarObjeto(cartao, loja)] },
+      payload: { loyaltyObjects: [await montarObjeto(cartao, loja)] },
     },
     c.chave,
     { algorithm: "RS256" },
@@ -159,22 +166,43 @@ export function linkSalvar(cartao: Cartao, loja: Loja): string {
   return `https://pay.google.com/gp/v/save/${token}`;
 }
 
-// Atualiza o cartão na carteira do cliente depois de um carimbo ou resgate.
+// Atualiza o cartão na carteira do cliente depois de um carimbo, presente ou cadastro.
 // Se o cliente ainda não salvou o cartão na carteira, o Google responde 404 e ignoramos.
-export async function atualizarCartaoNaCarteira(cartao: Cartao, loja: Loja) {
-  if (!walletAtiva()) return;
-  const dados = montarObjeto(cartao, loja);
+export async function atualizarCartaoNaCarteira(cartao: Cartao | null, loja: Loja) {
+  if (!cartao || !walletAtiva()) return;
+  const dados = await montarObjeto(cartao, loja);
   try {
     await http().request({
       url: `${API}/loyaltyObject/${encodeURIComponent(dados.id)}`,
       method: "PATCH",
-      data: {
-        loyaltyPoints: dados.loyaltyPoints,
-        textModulesData: dados.textModulesData,
-      },
+      data: { accountName: dados.accountName, loyaltyPoints: dados.loyaltyPoints, textModulesData: dados.textModulesData },
     });
   } catch (e) {
     if (status(e) === 404) return;
     console.error("Falha ao atualizar o cartão na Google Wallet", e);
+  }
+}
+
+// Manda uma mensagem que aparece no cartão e gera notificação no celular.
+// O Google limita as notificações por cartão por dia; acima disso a mensagem entra sem avisar.
+export async function enviarMensagem(cartao: Cartao, titulo: string, texto: string): Promise<boolean> {
+  if (!walletAtiva()) return false;
+  try {
+    await http().request({
+      url: `${API}/loyaltyObject/${encodeURIComponent(idObjeto(cartao))}/addMessage`,
+      method: "POST",
+      data: {
+        message: {
+          id: `m${Date.now()}${Math.floor(Math.random() * 1000)}`,
+          header: titulo,
+          body: texto,
+          messageType: "TEXT_AND_NOTIFY",
+        },
+      },
+    });
+    return true;
+  } catch (e) {
+    if (status(e) !== 404) console.error("Falha ao mandar mensagem pela Google Wallet", e);
+    return false;
   }
 }

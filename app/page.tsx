@@ -1,12 +1,25 @@
+import Link from "next/link";
+
 export default function Inicio() {
   return (
-    <main>
+    <main className="pagina">
       <h1>Cartão Fidelidade</h1>
-      <p className="suave">Piloto. Cada loja tem os seus endereços:</p>
-      <div className="caixa">
-        <p><strong>/l/&lt;loja&gt;</strong>: cadastro do cliente (link da etiqueta NFC e do QR do balcão)</p>
-        <p><strong>/atendente/&lt;loja&gt;</strong>: tela do atendente pra dar carimbo</p>
-        <p><strong>/painel/&lt;loja&gt;</strong>: números da loja</p>
+      <p className="suave">Cartão de carimbos na carteira do celular.</p>
+      <Link href="/admin" className="btn btn-primario btn-grande">
+        Abrir área de testes
+      </Link>
+      <div className="painel pilha-p">
+        <p className="suave">Cada loja tem os seus endereços:</p>
+        <p>
+          <code>/l/&lt;loja&gt;</code> · cadastro do cliente (etiqueta NFC e QR do balcão)
+        </p>
+        <p>
+          <code>/caixa/&lt;loja&gt;</code> · app do atendente
+        </p>
+        <p>
+          <code>/portal/&lt;loja&gt;</code> · portal do lojista
+        </p>
+        <p className="pequeno suave">Com BASE_DOMAIN configurado: loja.suamarca.com.br, /caixa e /entrar.</p>
       </div>
     </main>
   );

@@ -1,73 +1,88 @@
-# Cartão Fidelidade · Piloto
+# Cartão Fidelidade · Piloto (versão 2)
 
 Cartão fidelidade de carimbos que fica na carteira do celular. Feito para o piloto com 3 a 5 lojas, usando só planos gratuitos: **Vercel** (site), **Supabase** (banco) e **Google Wallet** (carteira).
 
-## Como funciona
+## Testar no computador (sem conta nenhuma)
 
-1. O cliente encosta o celular na **etiqueta NFC** (ou lê o QR) do balcão e cai em `/l/<loja>`.
-2. Preenche nome e celular, aceita os termos e recebe o cartão em `/c/<código>`, com o QR dele.
-3. No Android, toca em **Salvar na Google Wallet**. No iPhone, usa o cartão web (Adicionar à Tela de Início).
-4. A cada compra, o atendente abre `/atendente/<loja>` no celular da loja, entra com o PIN e lê o QR do cliente pela câmera.
-5. O carimbo aparece no cartão web e na Google Wallet. Quando completa a meta, a tela do atendente mostra o botão **Entregar prêmio**.
-6. O dono da loja acompanha os números em `/painel/<loja>`: clientes, % que voltaram, carimbos e prêmios.
+Precisa só do Node.js 20 ou mais novo (nodejs.org, versão LTS).
 
-Proteções do piloto: só atendente com PIN dá carimbo, o mesmo cartão só ganha 1 carimbo a cada 5 minutos (configurável por loja) e o banco não é acessível pelo navegador.
+```bash
+npm install
+npm run dev
+```
 
-## Passo a passo de configuração
+Abra **http://localhost:3000/admin**. Sem configurar nada, o app usa um banco local na pasta `.dados-local`. Pra zerar tudo, pare o app e apague essa pasta. **Se você testou a versão 1, apague a pasta `.dados-local` antes**: o banco mudou.
 
-### 1. Supabase (banco)
-1. Crie uma conta em supabase.com e um projeto novo (região São Paulo).
-2. Vá em **SQL Editor**, cole todo o arquivo `supabase/schema.sql` e rode.
-3. Gere os PINs da loja (atendente e painel), no seu computador, dentro da pasta do projeto:
-   ```bash
-   npm install
-   npm run hash-pin -- 1234   # PIN do atendente
-   npm run hash-pin -- 9876   # PIN do painel
-   ```
-   Cada comando imprime um texto tipo `a1b2...:c3d4...`. Guarde os dois.
-4. No SQL Editor, cadastre a loja (troque os valores):
-   ```sql
-   insert into lojas (slug, nome, premio, carimbos_para_premio, cor_fundo,
-                      mensagem_proximidade, latitude, longitude,
-                      pin_atendente_hash, pin_painel_hash)
-   values ('sorveteria-do-ze', 'Sorveteria do Zé', '1 sorvete de 2 bolas', 10, '#e11d48',
-           'Vem tomar um sorvete com a gente!', -23.5505, -46.6333,
-           'COLE_O_HASH_DO_ATENDENTE', 'COLE_O_HASH_DO_PAINEL');
-   ```
-   O `slug` vira o endereço: `/l/sorveteria-do-ze`. Latitude e longitude você pega no Google Maps (clique com o botão direito no lugar).
-5. Em **Project Settings > API**, copie a **Project URL** e a chave **service_role**.
+Na área de testes (`/admin`):
+1. **Crie uma loja** (nome, prêmio, carimbos, cor, PIN do dono e 1º atendente; os PINs padrão são 1234).
+2. Abra os 3 links da loja, cada um com QR: **cadastro** (vai na etiqueta NFC), **app do caixa** e **portal do lojista**.
+3. Crie clientes de teste já cadastrados, dê **+ carimbo** e **entregue presentes** sem câmera.
+4. **Rodar agora** a rotina diária (aniversário, quem sumiu, limpeza).
 
-### 2. Google Wallet (opcional no começo)
-Sem isso o app já funciona com o cartão web. Para ativar:
-1. Em pay.google.com/business/console, crie a conta de emissor e abra **Google Wallet API**. Anote o **Issuer ID**.
-2. No console.cloud.google.com, crie um projeto, ative a **Google Wallet API** e crie uma **conta de serviço**. Em Chaves, gere uma chave **JSON** e baixe.
-3. De volta ao Google Pay & Wallet Console, em **Usuários**, convide o e-mail da conta de serviço (o `client_email` do JSON) com acesso de desenvolvedor.
-4. Enquanto estiver em modo demonstração, só as contas Google de teste que você cadastrar conseguem salvar o cartão. Para liberar para clientes reais, peça o acesso de produção no console.
+Os limites antifraude começam ligados (2 carimbos por cliente por dia, 5 minutos entre carimbos). Pra testar várias vezes seguidas pelo caixa, mude em Portal → Cartão → Alerta de fraude.
 
-### 3. Vercel (site)
-1. Em vercel.com, importe o repositório do GitHub.
-2. Em **Settings > Environment Variables**, cadastre as variáveis do arquivo `.env.example`:
-   - `APP_URL`: o endereço do site na Vercel (ex: `https://cartao-fidelidade.vercel.app`)
-   - `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY`
-   - `SESSION_SECRET`: gere com `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
-   - Se for usar a Google Wallet: `GOOGLE_WALLET_ISSUER_ID`, `GOOGLE_SERVICE_ACCOUNT_EMAIL` e `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY` (o campo `private_key` do JSON, inteiro, com os `\n`).
-3. Faça o deploy de novo para pegar as variáveis.
-4. Abra `/painel/<loja>`, entre com o PIN e toque em **Atualizar cartão na Google Wallet** uma vez.
+## Endereços de cada loja
+
+| Endereço | Quem usa | O que faz |
+|---|---|---|
+| `/l/<loja>` | Cliente (NFC/QR do balcão) | Cria na hora um cartão sem dados pessoais. O mesmo celular sempre volta pro mesmo cartão. |
+| `/c/<código>` | Cliente | Cartão web com QR, carimbos, presentes, indicação e botão da Google Wallet. |
+| `/c/<código>/cadastro` | Cliente | Nome, celular, CPF (se a loja pedir) e aniversário. |
+| `/caixa/<loja>` | Atendente | Escolhe o nome, digita o PIN, lê o QR, informa o valor e confirma. Entrega presentes. |
+| `/portal/<loja>` | Dono | Início, Clientes, Cartão (regras e automações), Avisos e Equipe. |
+
+Com `BASE_DOMAIN=suamarca.com.br` e um domínio curinga (`*.suamarca.com.br`) apontado pra Vercel, cada loja abre em `loja.suamarca.com.br` (portal), `/caixa` (app do atendente) e `/entrar` (link da etiqueta NFC).
+
+## Regras de negócio
+
+- **Um cartão por pessoa**: celular único por loja e, se a loja pedir, CPF único. O CPF não é guardado, só um hash. Se alguém tenta cadastrar um celular ou CPF que já tem cartão, o app reabre o cartão existente.
+- **Cartão sem cadastro não junta carimbo** e é apagado depois de 7 dias (dá pra desligar em Privacidade).
+- **1ª compra**: carimbos extras ou um presente, uma vez por pessoa, só depois do cadastro.
+- **Presentes** (prêmio da cartela, aniversário, indicação, 1ª compra, benefício de volta) são de uso único e têm validade. Ao completar a cartela, os carimbos viram um prêmio e a cartela recomeça.
+- **Indicação**: quem indica ganha quando o amigo faz a 1ª compra. Pode ser carimbo extra ou promoção à parte (a cada N amigos, um prêmio), com limite por mês.
+- **Promoção por horário**: dias e horários em que a compra vale 2 carimbos.
+- **Antifraude**: só atendente com PIN libera, máximo de carimbos por cliente no dia, minutos entre carimbos, e alertas pro dono quando um atendente passa de X carimbos por hora ou quando uma compra baixa ganha carimbo.
+- **Aniversário e quem sumiu**: a rotina diária cria o presente e manda a mensagem pela Google Wallet.
+
+## Abrir em outro celular
+
+Os links com `localhost` só funcionam no próprio computador.
+
+**Opção A: túnel do Cloudflare (recomendado; a câmera do caixa funciona)**
+1. Instale o cloudflared: `winget install --id Cloudflare.cloudflared`
+2. Com o `npm run dev` rodando, em outro terminal: `npm run tunel`
+3. Abra `https://<endereço>.trycloudflare.com/admin`. Os links e QR Codes já saem com esse endereço.
+
+**Opção B: mesma rede Wi-Fi**: `npm run rede` e abra `http://<IP do computador>:3000/admin` no celular. Nessa opção a câmera não abre (o navegador só libera em HTTPS); use "Digitar código".
+
+## Colocar no ar (Vercel + Supabase)
+
+### 1. Supabase
+1. Crie um projeto (região São Paulo) e anote a senha do banco.
+2. **SQL Editor** → cole todo o `supabase/schema.sql` → **Run**.
+3. **Connect** → **Transaction pooler** (porta 6543) → copie a connection string e troque `[YOUR-PASSWORD]`. Essa é a `DATABASE_URL`.
+
+### 2. Vercel
+1. Importe o repositório do GitHub.
+2. Em **Settings → Environment Variables**, cadastre as variáveis do `.env.example`: `APP_URL`, `DATABASE_URL`, `SESSION_SECRET`, `ADMIN_PIN`, `CPF_SALT`, `CRON_SECRET` e, se for usar, `BASE_DOMAIN`.
+3. Faça o deploy. O `vercel.json` já agenda a rotina diária pras 10h de Brasília.
+4. Abra `/admin`, entre com o `ADMIN_PIN` e crie as lojas.
+
+### 3. Google Wallet (opcional)
+Sem isso o cartão web já funciona.
+1. Em pay.google.com/business/console, crie a conta de emissor e anote o **Issuer ID**.
+2. No console.cloud.google.com, ative a **Google Wallet API**, crie uma **conta de serviço** e baixe uma chave **JSON**. Se a criação da chave estiver bloqueada pela política `iam.disableServiceAccountKeyCreation`, dê a você o papel **Administrador de políticas da organização** (no nível da organização) e desligue essa política só no projeto.
+3. No Wallet Console, em **Usuários**, convide o `client_email` da conta de serviço com acesso de desenvolvedor.
+4. Cadastre `GOOGLE_WALLET_ISSUER_ID`, `GOOGLE_SERVICE_ACCOUNT_EMAIL` e `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY` (o `private_key` do JSON, inteiro, com os `\n`) e faça o deploy de novo.
+5. No portal, em **Avisos**, toque em **Atualizar cartão na Google Wallet** uma vez.
+6. Em modo demonstração só as contas Google de teste salvam o cartão. Pra clientes reais, peça o acesso de produção.
 
 ### 4. Balcão
-- No painel tem o **QR de cadastro** para imprimir e o link para gravar na etiqueta NFC.
-- Para gravar a etiqueta: app **NFC Tools** > Escrever > Adicionar registro > URL > cole o link > Escrever e encoste a etiqueta.
-
-## Rodar no computador
-```bash
-cp .env.example .env.local   # preencha os valores
-npm install
-npm run dev                  # abre em http://localhost:3000
-```
-A câmera do atendente só funciona em HTTPS ou em `localhost`.
+- O portal (Início) e o `/admin` mostram o **QR de cadastro** pra imprimir.
+- Etiqueta NFC: app **NFC Tools** → Escrever → Adicionar registro → URL → cole o link de cadastro → encoste a etiqueta.
 
 ## Limites do piloto
-- Apple Wallet ainda não: precisa da conta Apple Developer (US$ 99/ano). No iPhone o cliente usa o cartão web.
-- A localização da loja vai para o cartão da Google Wallet (`merchantLocations`), mas quem decide se e quando mostra o aviso de proximidade é o Google.
-- Quem souber o celular de um cliente consegue abrir o cartão dele pela página de cadastro. Para o piloto é aceitável; para o produto, trocar por confirmação por SMS ou WhatsApp.
-- A política de privacidade em `/privacidade` é um modelo: preencha o contato e revise antes de usar com clientes reais.
+- Apple Wallet ainda não (conta Apple Developer, US$ 99/ano). No iPhone o cliente usa o cartão web.
+- Na Google Wallet, quem decide quando mostrar o aviso de proximidade é o Google. O raio escolhido vale pra Apple Wallet, quando ela entrar.
+- O Google limita as notificações por cartão por dia; acima disso a mensagem entra no cartão sem avisar.
+- A política de privacidade em `/privacidade` usa o e-mail de contato da loja. Revise o texto antes de usar com clientes reais.
