@@ -39,8 +39,8 @@ export default async function AbaCartao({ loja, busca }: { loja: Loja; busca: Bu
     </>
   );
   const salvar = (
-    <div className="linha-acoes">
-      <button className="btn btn-primario">Salvar</button>
+    <div className="rodape-form">
+      <button className="btn btn-primario">Salvar mudanças</button>
       {busca.ok === "1" && <span className="selo selo-ok">Salvo</span>}
     </div>
   );
@@ -76,23 +76,29 @@ export default async function AbaCartao({ loja, busca }: { loja: Loja; busca: Bu
 
   return (
     <div className="secoes">
-      <nav className="painel" style={{ padding: 10 }} aria-label="Configurações do cartão">
+      <nav className="secoes-nav" aria-label="Seções do cartão">
         {lista.map((l) => (
           <Link key={l.id} href={`/portal/${loja.slug}?aba=cartao&secao=${l.id}`} className="secao-item" aria-current={l.id === atual.id}>
-            <span className="icone-bola">
-              <Icone nome={l.icone} />
-            </span>
             <span className="txt">
               <strong>{l.titulo}</strong>
               <span>{l.resumo}</span>
             </span>
-            <span className={`selo ${l.ligado === false ? "selo-neutro" : "selo-ok"}`}>{l.ligado === null ? "Ativo" : l.ligado ? "Ligado" : "Desligado"}</span>
+            {l.ligado === null ? (
+              <span className="suave">
+                <Icone nome="seta" tamanho={16} />
+              </span>
+            ) : (
+              <span className="linha pequeno suave" style={{ gap: 6 }}>
+                <span className={`ponto${l.ligado ? " on" : ""}`} />
+                {l.ligado ? "Ligado" : "Desligado"}
+              </span>
+            )}
           </Link>
         ))}
       </nav>
 
       <section className="painel pilha">
-        <div className="painel-cabeca" style={{ marginBottom: 0 }}>
+        <div className="painel-cabeca">
           <div>
             <h2>{atual.titulo}</h2>
             <p className="suave pequeno">{atual.descricao}</p>
@@ -109,16 +115,22 @@ export default async function AbaCartao({ loja, busca }: { loja: Loja; busca: Bu
         {atual.id === "cartao" && (
           <form action={salvarCartao} className="pilha">
             {oculto}
-            <div className="grade-campos">
+            <div className="cartao-e-previa">
               <div className="pilha">
                 <div className="troca">
                   <div className="zona-logo">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={loja.logo_tipo ? `/api/logo/${loja.slug}` : "/logo-padrao.png"} alt="Logo atual" />
+                    {loja.logo_tipo ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={`/api/logo/${loja.slug}`} alt="Logo atual" />
+                    ) : (
+                      <span className="marca-quadrada" style={{ width: "100%", height: "100%", fontSize: 26 }}>
+                        {loja.nome.slice(0, 1)}
+                      </span>
+                    )}
                   </div>
                   <label className="campo">
                     Logo da loja
-                    <input type="file" name="logo" accept="image/png,image/jpeg,image/webp" />
+                    <input className="entrada" type="file" name="logo" accept="image/png,image/jpeg,image/webp" />
                     <span className="ajuda">Quadrado, até 400 KB. Aparece no cartão e nos avisos.</span>
                   </label>
                 </div>
@@ -148,10 +160,24 @@ export default async function AbaCartao({ loja, busca }: { loja: Loja; busca: Bu
                     <input className="entrada" name="cor" type="color" defaultValue={loja.cor_fundo} style={{ padding: 4 }} />
                   </label>
                 </div>
+                <div className="grade-campos" style={{ gridTemplateColumns: "1fr 1fr" }}>
+                  <label className="campo">
+                    Instagram (opcional)
+                    <input className="entrada" name="instagram" placeholder="@sualoja" defaultValue={cfg.links.instagram ? `@${cfg.links.instagram}` : ""} maxLength={120} />
+                  </label>
+                  <label className="campo">
+                    Site (opcional)
+                    <input className="entrada" name="site" inputMode="url" placeholder="sualoja.com.br" defaultValue={cfg.links.site} maxLength={200} />
+                  </label>
+                </div>
+                <span className="ajuda">
+                  Opcionais. Aparecem só no cartão web do cliente, não na Google Carteira. Deixe em branco pra não mostrar.
+                </span>
               </div>
-              <div className="campo">
-                Prévia na carteira
-                <CartaoVisual loja={loja} codigo="K7P2MX" nome="Ana" carimbos={Math.min(6, loja.carimbos_para_premio - 1)} />
+              <div className="pilha-p">
+                <span className="forte pequeno">Prévia do cartão</span>
+                <CartaoVisual loja={loja} codigo="K7P2MX" nome="Ana" carimbos={Math.min(4, loja.carimbos_para_premio - 1)} comQr={false} />
+                <span className="pequeno suave">É assim que aparece no celular do cliente. Ao salvar, os cartões já salvos na carteira são atualizados sozinhos.</span>
               </div>
             </div>
             {salvar}
@@ -186,7 +212,7 @@ export default async function AbaCartao({ loja, busca }: { loja: Loja; busca: Bu
                 <input className="entrada" name="presente" defaultValue={cfg.boasvindas.presente} maxLength={60} />
               </label>
             </div>
-            <p className="nota">Só vale pra quem concluiu o cadastro, e uma vez por pessoa. O atendente vê o aviso &quot;1ª compra&quot; ao ler o QR.</p>
+            <p className="nota">Vale uma vez por pessoa. O atendente vê o aviso &quot;1ª compra&quot; ao ler o QR.</p>
             {mensagem("boasvindas", "logo depois de adicionar o cartão")}
             {salvar}
           </form>
@@ -299,7 +325,7 @@ export default async function AbaCartao({ loja, busca }: { loja: Loja; busca: Bu
                 })}
               </div>
             )}
-            <form action={salvarSecao} className="pilha painel" style={{ background: "var(--superficie-2)" }}>
+            <form action={salvarSecao} className="pilha nota" style={{ color: "var(--tinta)", padding: 18 }}>
               {oculto}
               <h3>Nova regra</h3>
               <div className="pilulas">
@@ -388,10 +414,9 @@ export default async function AbaCartao({ loja, busca }: { loja: Loja; busca: Bu
                 [
                   ["pedirCpf", "Pedir CPF no cadastro", "Garante 1 cartão por pessoa. Você não vê o CPF.", cfg.privacidade.pedirCpf],
                   ["pedirAniversario", "Pedir aniversário", "Só dia e mês, opcional pro cliente.", cfg.privacidade.pedirAniversario],
-                  ["limparIncompletos", "Apagar cartões sem cadastro", "Depois de 7 dias sem concluir.", cfg.privacidade.limparIncompletos],
                 ] as const
               ).map(([id, titulo, desc, on]) => (
-                <label key={id} className="check" style={{ color: "var(--tinta)" }}>
+                <label key={id} className="check">
                   <input type="checkbox" name={id} defaultChecked={on} />
                   <span>
                     <strong>{titulo}</strong>
@@ -413,7 +438,7 @@ export default async function AbaCartao({ loja, busca }: { loja: Loja; busca: Bu
                 {busca.ok === "1" && <span className="selo selo-ok">Salvo</span>}
               </div>
             </form>
-            <form action={apagarDadosCliente} className="pilha painel" style={{ background: "var(--superficie-2)" }}>
+            <form action={apagarDadosCliente} className="pilha nota" style={{ color: "var(--tinta)", padding: 18 }}>
               {oculto}
               <h3>Apagar dados de um cliente</h3>
               <p className="suave pequeno">Apaga o cartão, os carimbos e os presentes. Não dá pra desfazer.</p>
@@ -433,9 +458,7 @@ export default async function AbaCartao({ loja, busca }: { loja: Loja; busca: Bu
           </>
         )}
         {atual.id === "fraude" || atual.id === "cartao" ? null : (
-          <p className="mini suave">
-            {atual.ligado === false ? "Esta automação está desligada. Ligue no interruptor acima." : ""}
-          </p>
+          atual.ligado === false && <p className="aviso aviso-atencao">Esta automação está desligada. Ligue no interruptor acima.</p>
         )}
         {atual.id === "cartao" && loja.compra_minima_centavos > 0 && (
           <p className="mini suave">Compras abaixo de {reais(loja.compra_minima_centavos)} não ganham carimbo.</p>

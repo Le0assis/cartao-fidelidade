@@ -1,6 +1,7 @@
--- Cartão fidelidade - piloto (versão 2)
--- Rode este arquivo inteiro no Supabase > SQL Editor num projeto novo.
--- No modo local, o app roda este arquivo sozinho.
+-- Cartão fidelidade - piloto (versão 3)
+-- Rode este arquivo inteiro no Supabase > SQL Editor. Pode rodar de novo num banco que já existe:
+-- ele só cria o que falta e atualiza as funções, sem apagar dados.
+-- No modo local, o app roda este arquivo sozinho a cada início.
 
 -- Lojas
 create table if not exists lojas (
@@ -34,7 +35,7 @@ create table if not exists atendentes (
   criado_em timestamptz not null default now()
 );
 
--- Cartões. Nasce sem dados (cliente encostou no NFC) e é completado no cadastro.
+-- Cartões. Nasce no cadastro (NFC/QR da loja, balcão ou portal).
 create table if not exists cartoes (
   id uuid primary key default gen_random_uuid(),
   loja_id uuid not null references lojas(id) on delete cascade,
@@ -109,6 +110,35 @@ create table if not exists avisos (
   criado_em timestamptz not null default now()
 );
 
+-- ===== Versão 3: área do administrador (bloqueio e mensalidade) e origem do cadastro =====
+alter table lojas add column if not exists bloqueada boolean not null default false;
+alter table lojas add column if not exists motivo_bloqueio text;
+alter table lojas add column if not exists bloqueada_em timestamptz;
+alter table lojas add column if not exists responsavel text;
+alter table lojas add column if not exists telefone_responsavel text;
+alter table lojas add column if not exists mensalidade_centavos int not null default 0;
+alter table lojas add column if not exists dia_vencimento int not null default 10;
+alter table cartoes add column if not exists origem text;
+
+-- Mensalidade de cada loja, mês a mês. Hoje o pagamento é marcado à mão no /admin.
+create table if not exists mensalidades (
+  id uuid primary key default gen_random_uuid(),
+  loja_id uuid not null references lojas(id) on delete cascade,
+  competencia date not null, -- 1º dia do mês cobrado
+  valor_centavos int not null,
+  vencimento date not null,
+  pago_em timestamptz,
+  forma text, -- pix, dinheiro, transferência...
+  observacao text,
+  -- Pra quando entrar um gateway (Asaas, Mercado Pago...): id da cobrança lá e link de pagamento
+  gateway text,
+  gateway_cobranca_id text,
+  link_pagamento text,
+  criado_em timestamptz not null default now(),
+  unique (loja_id, competencia)
+);
+create index if not exists cartoes_indicado_por on cartoes (indicado_por) where indicado_por is not null;
+
 -- Ninguém acessa pelo navegador: só o servidor.
 alter table lojas enable row level security;
 alter table atendentes enable row level security;
@@ -117,6 +147,7 @@ alter table presentes enable row level security;
 alter table eventos enable row level security;
 alter table alertas enable row level security;
 alter table avisos enable row level security;
+alter table mensalidades enable row level security;
 
 -- Dá carimbo de forma atômica.
 -- p_qtd: carimbos desta compra (já com promoção de horário); p_bonus: extra da 1ª compra.
@@ -135,6 +166,7 @@ declare
   novos int := 0;
 begin
   select * into l from lojas where id = p_loja;
+  if l.bloqueada then raise exception 'loja_bloqueada'; end if;
   select * into c from cartoes where loja_id = p_loja and codigo = p_codigo and substituido_por is null for update;
   if not found then raise exception 'cartao_nao_encontrado'; end if;
   if not c.cadastro_completo then raise exception 'cadastro_incompleto'; end if;

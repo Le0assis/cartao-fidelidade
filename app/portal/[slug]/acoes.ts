@@ -15,12 +15,13 @@ import {
   salvarConfig,
   salvarLogo,
 } from "@/lib/db";
-import { sincronizarClasse, walletAtiva } from "@/lib/googleWallet";
-import { enviarAviso } from "@/lib/regras";
+import { after } from "next/server";
+import { atualizarCartaoNaCarteira, atualizarTodosNaCarteira, sincronizarClasse, walletAtiva } from "@/lib/googleWallet";
+import { cadastrarCliente, codigoDoErro, enviarAviso, ErroRegra } from "@/lib/regras";
 import { conferirPin, criarSessao, encerrarSessao, hashPin, lerSessao } from "@/lib/sessao";
-import { corValida, lerReais, numero, texto } from "@/lib/util";
+import { corValida, lerReais, numero, siteValido, texto, usuarioInstagram } from "@/lib/util";
 
-type Destino = { aba?: string; secao?: string; ok?: string; erro?: string };
+type Destino = { aba?: string; secao?: string; ok?: string; erro?: string; cadastrar?: string; novo?: string; publico?: string };
 
 function ir(slug: string, d: Destino): never {
   const p = new URLSearchParams(Object.entries(d).filter(([, v]) => v) as [string, string][]);
@@ -41,6 +42,12 @@ async function sincronizarSeAtiva(loja: Loja) {
   if (atual) await sincronizarClasse(atual).catch((e) => console.error("Wallet:", e));
 }
 
+async function atualizarTodosSeAtiva(slug: string) {
+  if (!walletAtiva()) return;
+  const atual = await buscarLoja(slug);
+  if (atual) await atualizarTodosNaCarteira(atual).catch((e) => console.error("Wallet:", e));
+}
+
 export async function entrarPortal(formData: FormData) {
   const slug = texto(formData.get("slug"), 40);
   const loja = await buscarLoja(slug);
@@ -59,6 +66,36 @@ export async function sairPortal(formData: FormData) {
   ir(slug, {});
 }
 
+// ---------- Aba Clientes ----------
+
+// Cadastro no balcão pelo portal: depois mostra o QR do cartão pro cliente ler
+export async function cadastrarNoBalcao(formData: FormData) {
+  const loja = await exigirDono(formData);
+  let codigo = "";
+  let reaberto = false;
+  let erro = "";
+  try {
+    const r = await cadastrarCliente(
+      loja,
+      {
+        nome: texto(formData.get("nome"), 60),
+        telefone: texto(formData.get("telefone"), 20),
+        cpf: texto(formData.get("cpf"), 20),
+        aceitou: formData.get("aceite") === "on",
+      },
+      "portal",
+    );
+    codigo = r.cartao.codigo;
+    reaberto = r.reaberto;
+    if (!reaberto) await atualizarCartaoNaCarteira(r.cartao, loja);
+  } catch (e) {
+    erro = (e instanceof ErroRegra ? e.message : codigoDoErro(e)) || "falhou";
+    if (!(e instanceof ErroRegra)) console.error(e);
+  }
+  if (erro) ir(loja.slug, { aba: "clientes", cadastrar: "1", erro });
+  ir(loja.slug, { aba: "clientes", novo: codigo, ok: reaberto ? "reaberto" : "" });
+}
+
 // ---------- Aba Cartão ----------
 
 export async function salvarCartao(formData: FormData) {
@@ -72,6 +109,10 @@ export async function salvarCartao(formData: FormData) {
     compra_minima_centavos: lerReais(String(formData.get("compra_minima") || "")) ?? 0,
     cor_fundo: corValida(cor) ? cor : loja.cor_fundo,
   });
+  const cfg = loja.config;
+  cfg.links.instagram = usuarioInstagram(texto(formData.get("instagram"), 120));
+  cfg.links.site = siteValido(texto(formData.get("site"), 200));
+  await salvarConfig(loja.id, cfg);
 
   const arquivo = formData.get("logo");
   if (arquivo instanceof File && arquivo.size > 0) {
@@ -80,7 +121,9 @@ export async function salvarCartao(formData: FormData) {
     }
     await salvarLogo(loja.id, arquivo.type, Buffer.from(await arquivo.arrayBuffer()).toString("base64"));
   }
-  await sincronizarSeAtiva(loja);
+  // Promoção, visual ou links mudaram: atualiza também os cartões que os clientes já salvaram.
+  // Roda depois da resposta, pra o portal não ficar esperando.
+  after(() => atualizarTodosSeAtiva(loja.slug));
   ir(loja.slug, { aba: "cartao", secao: "cartao", ok: "1" });
 }
 
@@ -151,7 +194,6 @@ export async function salvarSecao(formData: FormData) {
     case "privacidade":
       cfg.privacidade.pedirCpf = formData.get("pedirCpf") === "on";
       cfg.privacidade.pedirAniversario = formData.get("pedirAniversario") === "on";
-      cfg.privacidade.limparIncompletos = formData.get("limparIncompletos") === "on";
       await atualizarLoja(loja.id, { email_contato: t("email", 120) || null });
       break;
     default:
@@ -209,8 +251,8 @@ export async function enviarAvisoAgora(formData: FormData) {
   const loja = await exigirDono(formData);
   const titulo = texto(formData.get("titulo"), 60);
   const msg = texto(formData.get("texto"), 200);
-  const publico = (["todos", "presente", "sumidos"].includes(String(formData.get("publico"))) ? formData.get("publico") : "todos") as Publico;
-  if (!titulo || !msg) ir(loja.slug, { aba: "avisos", erro: "aviso" });
+  const publico = (["todos", "presente", "sumidos", "quase"].includes(String(formData.get("publico"))) ? formData.get("publico") : "todos") as Publico;
+  if (!titulo || !msg) ir(loja.slug, { aba: "avisos", erro: "aviso", publico });
   const r = await enviarAviso(loja, titulo, msg, publico);
   ir(loja.slug, { aba: "avisos", ok: `enviado-${r.pessoas}` });
 }
@@ -223,6 +265,8 @@ export async function sincronizarWallet(formData: FormData) {
     console.error(e);
     ir(loja.slug, { aba: "avisos", erro: "wallet" });
   }
+  // A loja respondeu; os cartões dos clientes vão sendo atualizados depois da resposta
+  after(() => atualizarTodosSeAtiva(loja.slug));
   ir(loja.slug, { aba: "avisos", ok: "wallet" });
 }
 

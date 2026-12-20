@@ -1,22 +1,19 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import Icone from "./Icone";
 
-// Botões pra mandar um link pra outro celular: compartilhar (menu do celular),
-// WhatsApp e copiar.
-export default function Compartilhar({ url, titulo }: { url: string; titulo: string }) {
+// Botões pra mandar um link: WhatsApp (pro número, se tiver), compartilhar (menu do celular) e copiar.
+export default function Compartilhar({ url, titulo, telefone }: { url: string; titulo: string; telefone?: string | null }) {
   const [copiado, setCopiado] = useState(false);
+  const [podeCompartilhar, setPode] = useState(false);
+  useEffect(() => setPode("share" in navigator), []);
 
   async function compartilhar() {
-    if (navigator.share) {
-      try {
-        await navigator.share({ title: titulo, text: titulo, url });
-        return;
-      } catch {
-        /* cancelado */
-      }
-    } else {
-      await copiar();
+    try {
+      await navigator.share({ title: titulo, text: titulo, url });
+    } catch {
+      /* cancelado */
     }
   }
 
@@ -35,17 +32,23 @@ export default function Compartilhar({ url, titulo }: { url: string; titulo: str
     setTimeout(() => setCopiado(false), 2000);
   }
 
-  const whatsapp = `https://wa.me/?text=${encodeURIComponent(`${titulo}: ${url}`)}`;
+  const d = (telefone || "").replace(/\D/g, "");
+  const whatsapp = `https://wa.me/${d ? `55${d}` : ""}?text=${encodeURIComponent(`${titulo}: ${url}`)}`;
 
   return (
     <div className="linha-acoes">
-      <button type="button" className="btn btn-primario" onClick={compartilhar}>
-        Compartilhar
-      </button>
-      <a className="btn" style={{ background: "#16a34a", color: "#fff" }} href={whatsapp} target="_blank" rel="noreferrer">
+      <a className="btn btn-whats" href={whatsapp} target="_blank" rel="noreferrer">
+        <Icone nome="whats" />
         WhatsApp
       </a>
-      <button type="button" className="btn btn-secundario" onClick={copiar}>
+      {podeCompartilhar && (
+        <button type="button" className="btn btn-secundario" onClick={compartilhar}>
+          <Icone nome="compartilhar" />
+          Compartilhar
+        </button>
+      )}
+      <button type="button" className="btn btn-texto" onClick={copiar}>
+        <Icone nome={copiado ? "ok" : "copiar"} />
         {copiado ? "Copiado!" : "Copiar link"}
       </button>
     </div>

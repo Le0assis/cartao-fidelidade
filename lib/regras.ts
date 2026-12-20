@@ -1,6 +1,7 @@
 // Regras de negócio: carimbo, presentes, indicação, alertas e rotina diária.
 import { agoraSaoPaulo, carimbosDaCompra } from "./config";
 import {
+  acharCartaoExistente,
   aniversariantes,
   apagarCartoesIncompletos,
   bonusIndicacaoNoMes,
@@ -12,6 +13,7 @@ import {
   carimbosAtendenteUltimaHora,
   contarIndicacao,
   criarAlerta,
+  criarCartao,
   criarPresente,
   darCarimbo,
   entregarPresente,
@@ -28,7 +30,7 @@ import {
   sumidosParaAvisar,
 } from "./db";
 import { atualizarCartaoNaCarteira, enviarMensagem } from "./googleWallet";
-import { limparCodigo, mostrarCodigo, reais } from "./util";
+import { cpfValido, hashCpf, limparCodigo, mostrarCodigo, reais, telefoneValido } from "./util";
 
 export const MENSAGENS_ERRO: Record<string, string> = {
   cartao_nao_encontrado: "Cartão não encontrado nesta loja. Confira o código.",
@@ -39,6 +41,11 @@ export const MENSAGENS_ERRO: Record<string, string> = {
   presente_nao_encontrado: "Presente não encontrado.",
   presente_ja_entregue: "Esse presente já foi entregue.",
   presente_vencido: "Esse presente venceu.",
+  loja_bloqueada: "Esta loja está bloqueada no momento. Fale com o suporte do cartão fidelidade.",
+  nome: "Escreva o nome do cliente.",
+  telefone: "Confira o celular com DDD (ex: 11 91234-5678).",
+  cpf: "Esse CPF não parece válido. Confira os números.",
+  aceite: "É preciso aceitar que a loja guarde os dados.",
 };
 
 export function codigoDoErro(e: unknown) {
@@ -48,8 +55,58 @@ export function codigoDoErro(e: unknown) {
 
 export class ErroRegra extends Error {}
 
+export function limparTelefone(v: unknown) {
+  return String(v ?? "").replace(/\D/g, "").replace(/^55(?=\d{10,11}$)/, "");
+}
+
+// Cadastro do cliente: pelo NFC/QR da loja (o próprio cliente), no balcão (atendente), no portal ou no admin.
+// Um cartão por pessoa: se o celular ou o CPF já têm cartão nesta loja, devolve aquele.
+export async function cadastrarCliente(
+  loja: Loja,
+  d: { nome: string; telefone: string; cpf?: string; dia?: number | null; mes?: number | null; aceitou: boolean; ref?: string | null },
+  origem: "nfc" | "balcao" | "portal" | "admin",
+) {
+  if (loja.bloqueada) throw new ErroRegra("loja_bloqueada");
+  const cfg = loja.config.privacidade;
+  const nome = d.nome.trim().slice(0, 60);
+  const telefone = limparTelefone(d.telefone);
+  const cpf = String(d.cpf ?? "").replace(/\D/g, "");
+  if (nome.length < 2) throw new ErroRegra("nome");
+  if (!telefoneValido(telefone)) throw new ErroRegra("telefone");
+  // No NFC o cliente digita o CPF (se a loja pedir); no balcão ele é opcional
+  if (cfg.pedirCpf && origem === "nfc" && !cpfValido(cpf)) throw new ErroRegra("cpf");
+  if (cpf && !cpfValido(cpf)) throw new ErroRegra("cpf");
+  if (!d.aceitou) throw new ErroRegra("aceite");
+  const cpfHash = cfg.pedirCpf && cpf ? hashCpf(cpf) : null;
+
+  const existente = await acharCartaoExistente(loja.id, telefone, cpfHash);
+  if (existente) return { cartao: existente, reaberto: true };
+
+  let indicadoPor: string | null = null;
+  if (d.ref && loja.config.indicacao.ativo) {
+    const quem = await buscarCartao(limparCodigo(d.ref));
+    if (quem && quem.loja_id === loja.id && quem.cadastro_completo && !quem.substituido_por) indicadoPor = quem.id;
+  }
+  const temAniversario = cfg.pedirAniversario && d.dia && d.mes && d.dia >= 1 && d.dia <= 31 && d.mes >= 1 && d.mes <= 12;
+  try {
+    const cartao = await criarCartao(
+      loja.id,
+      { nome, telefone, cpfHash, dia: temAniversario ? d.dia! : null, mes: temAniversario ? d.mes! : null },
+      indicadoPor,
+      origem,
+    );
+    return { cartao, reaberto: false };
+  } catch (e) {
+    // Dois cadastros ao mesmo tempo com o mesmo celular: fica o que entrou primeiro
+    const outro = await acharCartaoExistente(loja.id, telefone, cpfHash);
+    if (outro) return { cartao: outro, reaberto: true };
+    throw e;
+  }
+}
+
 // O que o atendente vê depois de ler o QR
 export async function fichaDoCliente(loja: Loja, codigoLido: string) {
+  if (loja.bloqueada) throw new ErroRegra("loja_bloqueada");
   const codigo = limparCodigo(codigoLido);
   let cartao = await buscarCartao(codigo);
   // cartão antigo que foi trocado por outro (cliente já tinha cadastro): segue pro atual
@@ -162,12 +219,12 @@ async function premiarIndicacao(loja: Loja, quemIndicouId: string, amigo: Cartao
     await registrarBonus(loja.id, quem.id, 0, `Indicação: ${primeiroNome}`);
     if (n % Math.max(1, cfg.aCada) === 0) await criarPresente(loja.id, quem.id, "indicacao", cfg.premio, loja.validade_premio_dias);
   }
-  const atualizado = await buscarCartaoPorId(quem.id);
-  await atualizarCartaoNaCarteira(atualizado, loja);
-  await enviarMensagem(quem, "Sua indicação valeu!", `${primeiroNome} fez a 1ª compra. Obrigado por indicar!`);
+  const atualizado = (await buscarCartaoPorId(quem.id)) ?? quem;
+  await enviarMensagem(atualizado, loja, "Sua indicação valeu!", `${primeiroNome} fez a 1ª compra. Obrigado por indicar!`);
 }
 
 export async function entregar(loja: Loja, presenteId: string, atendenteId: string | null) {
+  if (loja.bloqueada) throw new ErroRegra("loja_bloqueada");
   await entregarPresente(loja.id, presenteId, atendenteId);
   const r = await q<{ cartao_id: string }>("select cartao_id from presentes where id = $1", [presenteId]);
   if (r[0]) await atualizarCartaoNaCarteira(await buscarCartaoPorId(r[0].cartao_id), loja);
@@ -175,9 +232,9 @@ export async function entregar(loja: Loja, presenteId: string, atendenteId: stri
 
 // Aviso manual do portal: mensagem no cartão da carteira de quem está no público escolhido.
 export async function enviarAviso(loja: Loja, titulo: string, texto: string, publico: Publico) {
-  const cartoes = await cartoesDoPublico(loja.id, publico, loja.config.sumidos.dias);
+  const cartoes = await cartoesDoPublico(loja.id, publico, loja.config.sumidos.dias, loja.carimbos_para_premio);
   let entregues = 0;
-  for (const c of cartoes) if (await enviarMensagem(c, titulo, texto)) entregues++;
+  for (const c of cartoes) if (await enviarMensagem(c, loja, titulo, texto)) entregues++;
   await registrarAviso(loja.id, titulo, texto, publico, cartoes.length);
   return { pessoas: cartoes.length, entregues };
 }
@@ -192,7 +249,7 @@ export async function rotinaDiaria() {
   const resumo: { loja: string; aniversarios: number; sumidos: number }[] = [];
   for (const { id } of await listarLojas()) {
     const loja = await buscarLojaPorId(id);
-    if (!loja) continue;
+    if (!loja || loja.bloqueada) continue;
     const cfg = loja.config;
     let aniversarios = 0;
     let sumidos = 0;
@@ -200,8 +257,7 @@ export async function rotinaDiaria() {
     if (cfg.aniversario.ativo) {
       for (const c of await aniversariantes(loja.id, dia, mes)) {
         await criarPresente(loja.id, c.id, "aniversario", `Presente de aniversário: ${cfg.aniversario.presente}`, cfg.aniversario.validadeDias);
-        await atualizarCartaoNaCarteira(c, loja);
-        await enviarMensagem(c, personalizar(cfg.aniversario.titulo, c), personalizar(cfg.aniversario.texto, c));
+        await enviarMensagem(c, loja, personalizar(cfg.aniversario.titulo, c), personalizar(cfg.aniversario.texto, c));
         aniversarios++;
       }
     }
@@ -210,14 +266,13 @@ export async function rotinaDiaria() {
       for (const c of await sumidosParaAvisar(loja.id, cfg.sumidos.dias)) {
         if (cfg.sumidos.beneficio) await criarPresente(loja.id, c.id, "volta", cfg.sumidos.beneficio, 14);
         await marcarAvisoSumido(c.id);
-        await atualizarCartaoNaCarteira(c, loja);
-        await enviarMensagem(c, personalizar(cfg.sumidos.titulo, c), personalizar(cfg.sumidos.texto, c));
+        await enviarMensagem(c, loja, personalizar(cfg.sumidos.titulo, c), personalizar(cfg.sumidos.texto, c));
         sumidos++;
       }
     }
     resumo.push({ loja: loja.slug, aniversarios, sumidos });
   }
-  // Cartões que nunca concluíram o cadastro somem depois de 7 dias
+  // Sobras do cartão anônimo da versão anterior
   await apagarCartoesIncompletos(7);
   return resumo;
 }
