@@ -90,8 +90,8 @@ export default async function AbaAvisos({ loja, busca }: { loja: Loja; busca: Bu
         {wallet ? (
           <form action={sincronizarWallet} className="linha-acoes">
             <input type="hidden" name="slug" value={loja.slug} />
-            <button className="btn btn-secundario">Atualizar cartão na Google Wallet</button>
-            {ok === "wallet" && <span className="selo selo-ok">Atualizado</span>}
+            <button className="btn btn-secundario">Atualizar cartões na Google Wallet</button>
+            {ok === "wallet" && <span className="selo selo-ok">Loja atualizada. Os cartões dos clientes vão mudar em instantes.</span>}
             {busca.erro === "wallet" && <span className="selo selo-atencao">A Google Wallet recusou. Veja o log.</span>}
           </form>
         ) : (

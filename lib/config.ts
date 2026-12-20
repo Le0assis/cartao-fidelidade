@@ -17,6 +17,8 @@ export type ConfigLoja = {
   fraude: { ativo: boolean; maxDia: number; intervaloMin: number; maxHoraAtendente: number; alertaAbaixoCentavos: number };
   privacidade: { pedirCpf: boolean; pedirAniversario: boolean; limparIncompletos: boolean };
   proximidade: { ativo: boolean; raio: number; mensagem: string };
+  // Links que aparecem no cartão da carteira (vazio = não aparece)
+  links: { instagram: string; site: string };
 };
 
 export const CONFIG_PADRAO: ConfigLoja = {
@@ -47,6 +49,7 @@ export const CONFIG_PADRAO: ConfigLoja = {
   fraude: { ativo: true, maxDia: 2, intervaloMin: 5, maxHoraAtendente: 20, alertaAbaixoCentavos: 0 },
   privacidade: { pedirCpf: true, pedirAniversario: true, limparIncompletos: true },
   proximidade: { ativo: true, raio: 500, mensagem: "Passa aqui: seu próximo carimbo te espera!" },
+  links: { instagram: "", site: "" },
 };
 
 function objeto(v: unknown): Record<string, unknown> {

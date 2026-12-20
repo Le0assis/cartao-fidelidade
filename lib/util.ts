@@ -110,3 +110,25 @@ export function texto(v: FormDataEntryValue | null, max: number) {
 
 // Cookie que lembra o cartão deste celular em cada loja
 export const nomeCookieCartao = (slug: string) => `meu_cartao_${slug}`;
+
+// "@minhaloja", "minhaloja" ou o link inteiro viram "minhaloja". Vazio se não parecer um usuário.
+export function usuarioInstagram(v: string) {
+  const u = v
+    .trim()
+    .replace(/^https?:\/\/(www\.)?instagram\.com\//i, "")
+    .replace(/^@/, "")
+    .split(/[/?#]/)[0];
+  return /^[\w.]{1,30}$/.test(u) ? u : "";
+}
+
+// Aceita "minhaloja.com.br" ou "https://...". Vazio se não parecer um endereço.
+export function siteValido(v: string) {
+  const t = v.trim();
+  if (!t) return "";
+  try {
+    const url = new URL(/^https?:\/\//i.test(t) ? t : `https://${t}`);
+    return url.hostname.includes(".") ? url.toString() : "";
+  } catch {
+    return "";
+  }
+}

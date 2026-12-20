@@ -148,6 +148,17 @@ export default async function AbaCartao({ loja, busca }: { loja: Loja; busca: Bu
                     <input className="entrada" name="cor" type="color" defaultValue={loja.cor_fundo} style={{ padding: 4 }} />
                   </label>
                 </div>
+                <div className="grade-campos" style={{ gridTemplateColumns: "1fr 1fr" }}>
+                  <label className="campo">
+                    Instagram (opcional)
+                    <input className="entrada" name="instagram" placeholder="@sualoja" defaultValue={cfg.links.instagram ? `@${cfg.links.instagram}` : ""} maxLength={120} />
+                  </label>
+                  <label className="campo">
+                    Site (opcional)
+                    <input className="entrada" name="site" inputMode="url" placeholder="sualoja.com.br" defaultValue={cfg.links.site} maxLength={200} />
+                  </label>
+                </div>
+                <span className="ajuda">Viram links no cartão da Google Wallet. Ao salvar, os cartões que os clientes já têm na carteira são atualizados em alguns instantes.</span>
               </div>
               <div className="campo">
                 Prévia na carteira

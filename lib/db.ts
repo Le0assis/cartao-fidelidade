@@ -225,6 +225,11 @@ export async function buscarCartao(codigo: string) {
   return um<Cartao>("select * from cartoes where codigo = $1", [codigo]);
 }
 
+// Todos os cartões em uso da loja (com ou sem cadastro), pra atualizar na carteira.
+export async function cartoesEmUso(lojaId: string) {
+  return q<Cartao>("select * from cartoes where loja_id = $1 and substituido_por is null", [lojaId]);
+}
+
 export async function buscarCartaoPorId(id: string) {
   return um<Cartao>("select * from cartoes where id = $1", [id]);
 }

@@ -162,9 +162,8 @@ async function premiarIndicacao(loja: Loja, quemIndicouId: string, amigo: Cartao
     await registrarBonus(loja.id, quem.id, 0, `Indicação: ${primeiroNome}`);
     if (n % Math.max(1, cfg.aCada) === 0) await criarPresente(loja.id, quem.id, "indicacao", cfg.premio, loja.validade_premio_dias);
   }
-  const atualizado = await buscarCartaoPorId(quem.id);
-  await atualizarCartaoNaCarteira(atualizado, loja);
-  await enviarMensagem(quem, "Sua indicação valeu!", `${primeiroNome} fez a 1ª compra. Obrigado por indicar!`);
+  const atualizado = (await buscarCartaoPorId(quem.id)) ?? quem;
+  await enviarMensagem(atualizado, loja, "Sua indicação valeu!", `${primeiroNome} fez a 1ª compra. Obrigado por indicar!`);
 }
 
 export async function entregar(loja: Loja, presenteId: string, atendenteId: string | null) {
@@ -177,7 +176,7 @@ export async function entregar(loja: Loja, presenteId: string, atendenteId: stri
 export async function enviarAviso(loja: Loja, titulo: string, texto: string, publico: Publico) {
   const cartoes = await cartoesDoPublico(loja.id, publico, loja.config.sumidos.dias);
   let entregues = 0;
-  for (const c of cartoes) if (await enviarMensagem(c, titulo, texto)) entregues++;
+  for (const c of cartoes) if (await enviarMensagem(c, loja, titulo, texto)) entregues++;
   await registrarAviso(loja.id, titulo, texto, publico, cartoes.length);
   return { pessoas: cartoes.length, entregues };
 }
@@ -200,8 +199,7 @@ export async function rotinaDiaria() {
     if (cfg.aniversario.ativo) {
       for (const c of await aniversariantes(loja.id, dia, mes)) {
         await criarPresente(loja.id, c.id, "aniversario", `Presente de aniversário: ${cfg.aniversario.presente}`, cfg.aniversario.validadeDias);
-        await atualizarCartaoNaCarteira(c, loja);
-        await enviarMensagem(c, personalizar(cfg.aniversario.titulo, c), personalizar(cfg.aniversario.texto, c));
+        await enviarMensagem(c, loja, personalizar(cfg.aniversario.titulo, c), personalizar(cfg.aniversario.texto, c));
         aniversarios++;
       }
     }
@@ -210,8 +208,7 @@ export async function rotinaDiaria() {
       for (const c of await sumidosParaAvisar(loja.id, cfg.sumidos.dias)) {
         if (cfg.sumidos.beneficio) await criarPresente(loja.id, c.id, "volta", cfg.sumidos.beneficio, 14);
         await marcarAvisoSumido(c.id);
-        await atualizarCartaoNaCarteira(c, loja);
-        await enviarMensagem(c, personalizar(cfg.sumidos.titulo, c), personalizar(cfg.sumidos.texto, c));
+        await enviarMensagem(c, loja, personalizar(cfg.sumidos.titulo, c), personalizar(cfg.sumidos.texto, c));
         sumidos++;
       }
     }
