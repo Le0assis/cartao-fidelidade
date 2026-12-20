@@ -15,9 +15,9 @@ export type ConfigLoja = {
   indicacao: { ativo: boolean; tipo: "carimbo" | "parte"; carimbos: number; aCada: number; premio: string; limiteMes: number };
   horarios: { ativo: boolean; regras: RegraHorario[] };
   fraude: { ativo: boolean; maxDia: number; intervaloMin: number; maxHoraAtendente: number; alertaAbaixoCentavos: number };
-  privacidade: { pedirCpf: boolean; pedirAniversario: boolean; limparIncompletos: boolean };
+  privacidade: { pedirCpf: boolean; pedirAniversario: boolean };
   proximidade: { ativo: boolean; raio: number; mensagem: string };
-  // Links que aparecem no cartão da carteira (vazio = não aparece)
+  // Links da loja que aparecem só no cartão web (vazio = não aparece)
   links: { instagram: string; site: string };
 };
 
@@ -28,7 +28,7 @@ export const CONFIG_PADRAO: ConfigLoja = {
     carimbos: 1,
     presente: "Cobertura grátis",
     titulo: "Bem-vindo ao clube!",
-    texto: "Conclua seu cadastro e sua 1ª compra vale carimbo extra.",
+    texto: "Na sua 1ª compra você ganha carimbo extra.",
   },
   aniversario: {
     ativo: true,
@@ -47,7 +47,7 @@ export const CONFIG_PADRAO: ConfigLoja = {
   indicacao: { ativo: true, tipo: "carimbo", carimbos: 1, aCada: 3, premio: "1 casquinha grátis", limiteMes: 5 },
   horarios: { ativo: false, regras: [] },
   fraude: { ativo: true, maxDia: 2, intervaloMin: 5, maxHoraAtendente: 20, alertaAbaixoCentavos: 0 },
-  privacidade: { pedirCpf: true, pedirAniversario: true, limparIncompletos: true },
+  privacidade: { pedirCpf: true, pedirAniversario: true },
   proximidade: { ativo: true, raio: 500, mensagem: "Passa aqui: seu próximo carimbo te espera!" },
   links: { instagram: "", site: "" },
 };

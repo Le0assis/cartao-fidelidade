@@ -1,22 +1,25 @@
-// Redireciona para o link "Salvar na Google Wallet" do cartão.
+// Redireciona para o link "Salvar na Google Carteira" do cartão.
+// Se algo falhar, volta pro cartão web com um aviso (o cartão continua valendo).
 import { NextResponse } from "next/server";
-import { buscarCartao, buscarLojaPorId } from "@/lib/db";
+import { buscarCartao, buscarLojaPorId, urlBase } from "@/lib/db";
 import { garantirClasse, linkSalvar, walletAtiva } from "@/lib/googleWallet";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(_req: Request, { params }: { params: Promise<{ codigo: string }> }) {
   const { codigo } = await params;
-  if (!walletAtiva()) return NextResponse.json({ erro: "Google Wallet não configurada" }, { status: 503 });
-  const cartao = await buscarCartao(codigo);
-  if (!cartao) return NextResponse.json({ erro: "Cartão não encontrado" }, { status: 404 });
+  const base = await urlBase();
+  const cartao = await buscarCartao(codigo.toUpperCase());
+  if (!cartao) return NextResponse.redirect(`${base}/nao-encontrado`);
+  const voltar = NextResponse.redirect(`${base}/c/${cartao.codigo}?ok=1&carteira=erro`);
+  if (!walletAtiva()) return voltar;
   const loja = await buscarLojaPorId(cartao.loja_id);
-  if (!loja) return NextResponse.json({ erro: "Loja não encontrada" }, { status: 404 });
+  if (!loja || loja.bloqueada) return NextResponse.redirect(`${base}/c/${cartao.codigo}`);
   try {
     await garantirClasse(loja);
     return NextResponse.redirect(await linkSalvar(cartao, loja));
   } catch (e) {
     console.error(e);
-    return NextResponse.json({ erro: "A Google Wallet não respondeu. Tente de novo em instantes." }, { status: 502 });
+    return voltar;
   }
 }

@@ -40,55 +40,46 @@ export async function GET(req: Request) {
   const fundo = `#${cor}`;
   const traco = corDoTraco(cor);
 
-  const porLinha = meta > 10 ? Math.ceil(meta / 2) : meta;
-  const linhas = Math.ceil(meta / porLinha);
-  const espaco = 18;
-  const tamanho = Math.floor(Math.min((LARGURA - 96 - espaco * (porLinha - 1)) / porLinha, (ALTURA - 72 - espaco * (linhas - 1)) / linhas, 120));
+  // Desenho "Linha": cada carimbo é uma estação; a última (amarela) é o prêmio.
+  const amarelo = "#f6b800";
+  const margem = 70;
+  const passo = (LARGURA - 2 * margem) / (meta - 1);
+  const raio = Math.max(16, Math.min(34, passo * 0.32));
+  const meio = ALTURA / 2;
+  const feitoAte = n > 0 ? margem + (n - 1) * passo : margem;
 
-  const bolinhas = Array.from({ length: meta }, (_, i) => {
+  const estacoes = Array.from({ length: meta }, (_, i) => {
     const cheio = i < n;
     const ultimo = i === meta - 1;
+    const r = ultimo ? raio * 1.35 : raio;
     return (
       <div
         key={i}
         style={{
-          width: tamanho,
-          height: tamanho,
-          borderRadius: tamanho,
+          position: "absolute",
+          left: margem + i * passo - r,
+          top: meio - r,
+          width: r * 2,
+          height: r * 2,
+          borderRadius: r * 2,
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          background: cheio ? traco : "transparent",
-          border: cheio ? "none" : `${Math.max(3, tamanho / 22)}px dashed ${traco}`,
-          opacity: cheio || ultimo ? 1 : 0.55,
+          background: ultimo ? (cheio ? amarelo : fundo) : cheio ? traco : fundo,
+          border: `${Math.max(5, raio / 4)}px solid ${ultimo ? amarelo : traco}`,
         }}
       >
-        {cheio ? <Visto cor={fundo} tamanho={tamanho * 0.55} /> : ultimo ? <Presente cor={traco} tamanho={tamanho * 0.5} /> : null}
+        {cheio && !ultimo ? <Visto cor={fundo} tamanho={r * 1.1} /> : ultimo ? <Presente cor={cheio ? "#0d1b33" : amarelo} tamanho={r * 1.1} /> : null}
       </div>
     );
   });
 
-  const grade = Array.from({ length: linhas }, (_, l) => (
-    <div key={l} style={{ display: "flex", gap: espaco }}>
-      {bolinhas.slice(l * porLinha, (l + 1) * porLinha)}
-    </div>
-  ));
-
   return new ImageResponse(
     (
-      <div
-        style={{
-          width: "100%",
-          height: "100%",
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          justifyContent: "center",
-          gap: espaco,
-          background: fundo,
-        }}
-      >
-        {grade}
+      <div style={{ width: "100%", height: "100%", display: "flex", position: "relative", background: fundo }}>
+        <div style={{ position: "absolute", left: margem, top: meio - 5, width: LARGURA - 2 * margem, height: 10, background: traco, opacity: 0.35 }} />
+        {n > 1 && <div style={{ position: "absolute", left: margem, top: meio - 5, width: feitoAte - margem, height: 10, background: traco }} />}
+        {estacoes}
       </div>
     ),
     {

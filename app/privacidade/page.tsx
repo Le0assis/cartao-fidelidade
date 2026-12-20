@@ -32,9 +32,9 @@ export default async function Privacidade({ searchParams }: { searchParams: Prom
           compartilhamos seus dados com terceiros para publicidade.
         </p>
         <h2>Carteira do celular</h2>
-        <p>Se você salvar o cartão na Google Wallet, o cartão fica guardado na sua conta Google, conforme as regras do Google.</p>
+        <p>Se você salvar o cartão na Google Carteira, o cartão fica guardado na sua conta Google, conforme as regras do Google.</p>
         <h2>Por quanto tempo</h2>
-        <p>Enquanto você participar do programa. Cartões que nunca concluíram o cadastro são apagados depois de 7 dias.</p>
+        <p>Enquanto você participar do programa.</p>
         <h2>Seus direitos</h2>
         <p>Você pode pedir para ver, corrigir ou apagar seus dados a qualquer momento, falando com a loja ou pelo contato abaixo.</p>
         <h2>Contato</h2>

@@ -2,11 +2,13 @@ import Link from "next/link";
 
 export default function Inicio() {
   return (
-    <main className="pagina">
-      <h1>Cartão Fidelidade</h1>
-      <p className="suave">Cartão de carimbos na carteira do celular.</p>
+    <main className="pagina" style={{ paddingTop: 48 }}>
+      <div className="pilha-p">
+        <h1>Cartão Fidelidade</h1>
+        <p className="suave">Cartão de carimbos no celular e na Google Carteira.</p>
+      </div>
       <Link href="/admin" className="btn btn-primario btn-grande">
-        Abrir área de testes
+        Área do administrador
       </Link>
       <div className="painel pilha-p">
         <p className="suave">Cada loja tem os seus endereços:</p>
@@ -19,7 +21,6 @@ export default function Inicio() {
         <p>
           <code>/portal/&lt;loja&gt;</code> · portal do lojista
         </p>
-        <p className="pequeno suave">Com BASE_DOMAIN configurado: loja.suamarca.com.br, /caixa e /entrar.</p>
       </div>
     </main>
   );

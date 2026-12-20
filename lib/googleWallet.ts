@@ -68,17 +68,8 @@ const FRENTE = {
   },
 };
 
-// Links da loja (Instagram e site). Ficam na classe: mudou no portal, muda em todos os cartões.
-function linksDaLoja(loja: Loja) {
-  const uris: { uri: string; description: string; id: string }[] = [];
-  const { instagram, site } = loja.config.links;
-  if (instagram) uris.push({ uri: `https://instagram.com/${instagram}`, description: `Instagram @${instagram}`, id: "instagram" });
-  if (site) uris.push({ uri: site, description: "Site da loja", id: "site" });
-  return uris;
-}
-
+// Instagram e site da loja não entram na carteira: aparecem só no cartão web (ver /c/<código>).
 function montarClasse(loja: Loja, comLocalizacao: boolean) {
-  const links = linksDaLoja(loja);
   const classe: Record<string, unknown> = {
     id: idClasse(loja),
     issuerName: loja.nome,
@@ -97,7 +88,6 @@ function montarClasse(loja: Loja, comLocalizacao: boolean) {
       },
     ],
     classTemplateInfo: FRENTE,
-    ...(links.length ? { linksModuleData: { uris: links } } : {}),
   };
   // Localização da loja: o Google decide quando lembrar o cliente que está perto.
   if (comLocalizacao && loja.config.proximidade.ativo && loja.latitude != null && loja.longitude != null) {
@@ -176,10 +166,10 @@ async function camposVariaveis(cartao: Cartao, loja: Loja, aviso: Mensagem | nul
 }
 
 async function montarObjeto(cartao: Cartao, loja: Loja) {
-  // Mensagem de boas-vindas que já vem dentro do cartão quando ele é salvo
+  // Mensagem de boas-vindas que já vem dentro do cartão quando ele é salvo, antes da 1ª compra
   const bv = loja.config.boasvindas;
   const mensagens: Mensagem[] | undefined =
-    !cartao.cadastro_completo && bv.ativo ? [{ id: "boasvindas", header: bv.titulo, body: bv.texto }] : undefined;
+    cartao.visitas === 0 && bv.ativo ? [{ id: "boasvindas", header: bv.titulo, body: bv.texto }] : undefined;
   return {
     id: idObjeto(cartao),
     ...(mensagens ? { messages: mensagens.map((m) => ({ ...m, messageType: "TEXT" })) } : {}),

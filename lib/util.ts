@@ -132,3 +132,28 @@ export function siteValido(v: string) {
     return "";
   }
 }
+
+// Texto claro ou escuro, conforme a cor de fundo (cor da loja no cartão)
+export function corDoTexto(hex: string) {
+  const n = parseInt(hex.replace("#", ""), 16);
+  if (!Number.isFinite(n)) return "#ffffff";
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  return 0.299 * r + 0.587 * g + 0.114 * b > 165 ? "#0d1b33" : "#ffffff";
+}
+
+export function primeiroNome(nome: string | null | undefined) {
+  return (nome || "").trim().split(/\s+/)[0] || "";
+}
+
+// Link do WhatsApp pra um celular (com 55 na frente) ou, sem número, pra escolher o contato
+export function linkWhatsApp(texto: string, telefone?: string | null) {
+  const d = (telefone || "").replace(/\D/g, "");
+  return `https://wa.me/${d ? `55${d}` : ""}?text=${encodeURIComponent(texto)}`;
+}
+
+export function telefoneBonito(t: string | null) {
+  const d = (t || "").replace(/\D/g, "");
+  if (d.length === 11) return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+  if (d.length === 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+  return t || "";
+}
